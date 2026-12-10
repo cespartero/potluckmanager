@@ -3,7 +3,9 @@
 services:
   potluck:
     build: .
-    image: potluckmanager:latest
+    # Built from this repo on deploy; never pulled from a registry.
+    pull_policy: build
+    image: potluckmanager:local
     container_name: potluck
     restart: unless-stopped
     # If Cloudflare Tunnel runs on the same Docker network, you can drop "ports"
