@@ -18,6 +18,9 @@ if (PUBLIC_URL && !/^https?:\/\//i.test(PUBLIC_URL)) {
   PUBLIC_URL = "https://" + PUBLIC_URL;
 }
 const PUBLIC_DIR = path.join(__dirname, "public");
+// Read the visitor's address from CF-Connecting-IP / X-Forwarded-For (set by Cloudflare or a reverse proxy).
+// Set TRUST_PROXY=0 if the app is reachable directly from the internet with no proxy in front.
+const TRUST_PROXY = !/^(0|false|no)$/i.test(process.env.TRUST_PROXY || "1");
 
 const TAGS = ["Vegetarian", "Vegan", "Gluten-free", "Dairy-free", "Contains nuts"];
 const MAX_CATS = 30, MAX_ITEMS = 300, MAX_REQS = 100;
@@ -181,9 +184,40 @@ function view(e, req) {
 
 function requireHost(e, req) { if (!isHost(e, req)) throw new HttpError(403, "Only the host can do that"); }
 
+/* ---------- rate limiting ---------- */
+// Simple in-memory fixed windows per visitor address. Enough to stop scripts hammering a small self-hosted app.
+const LIMITS = {
+  read: { max: 300, ms: 60_000 },          // page polls and loads
+  write: { max: 60, ms: 60_000 },          // adding, editing, voting
+  create: { max: 10, ms: 60 * 60_000 },    // new potlucks
+  badCode: { max: 5, ms: 15 * 60_000 },    // wrong create code guesses
+};
+const hits = new Map();
+function clientIp(req) {
+  if (TRUST_PROXY) {
+    const cf = req.headers["cf-connecting-ip"];
+    if (cf) return String(cf).trim();
+    const xff = req.headers["x-forwarded-for"];
+    if (xff) return String(xff).split(",")[0].trim();
+  }
+  return req.socket.remoteAddress || "?";
+}
+function over(kind, ip) { // counts this hit; true when the visitor is over the limit
+  const { max, ms } = LIMITS[kind], k = kind + "|" + ip, now = Date.now();
+  let h = hits.get(k);
+  if (!h || now - h.start >= ms) { h = { start: now, n: 0 }; hits.set(k, h); }
+  h.n++;
+  return h.n > max;
+}
+const blocked = (kind, ip) => { const h = hits.get(kind + "|" + ip); return !!h && Date.now() - h.start < LIMITS[kind].ms && h.n >= LIMITS[kind].max; };
+const slowDown = () => new HttpError(429, "Too many tries. Wait a few minutes and try again.");
+setInterval(() => { const now = Date.now(); for (const [k, h] of hits) if (now - h.start >= LIMITS[k.split("|")[0]].ms) hits.delete(k); }, 60_000).unref();
+
 /* ---------- API ---------- */
 async function api(req, res, parts) {
   const m = req.method;
+  const ip = clientIp(req);
+  if (over(m === "GET" || m === "HEAD" ? "read" : "write", ip)) throw slowDown();
   const body = m === "POST" || m === "PUT" ? await readJson(req) : null;
 
   if (parts[0] === "health" && m === "GET") return send(res, 200, { ok: true });
@@ -194,7 +228,11 @@ async function api(req, res, parts) {
 
   // POST /api/events
   if (parts.length === 1 && m === "POST") {
-    if (CREATE_CODE && !same(hash(body.createCode || ""), hash(CREATE_CODE))) throw new HttpError(403, "That create code isn't right");
+    if (CREATE_CODE) {
+      if (blocked("badCode", ip)) throw slowDown();
+      if (!same(hash(String(body.createCode || "")), hash(CREATE_CODE))) { over("badCode", ip); throw new HttpError(403, "That create code isn't right"); }
+    }
+    if (over("create", ip)) throw slowDown();
     const id = rid(8), key = rid(20), now = Date.now();
     const title = str(body.title, 80, "Name", true), date = str(body.date, 10), time = str(body.time, 5);
     if (!isDate(date) || !isTime(time)) throw bad("Check the date and time");
@@ -319,7 +357,7 @@ async function api(req, res, parts) {
 /* ---------- http plumbing ---------- */
 function send(res, status, obj) {
   const b = JSON.stringify(obj);
-  res.writeHead(status, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
+  res.writeHead(status, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...SECURITY });
   res.end(b);
 }
 function readJson(req) {
@@ -331,22 +369,25 @@ function readJson(req) {
   });
 }
 
-const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png", ".ico": "image/x-icon", ".webmanifest": "application/manifest+json" };
+const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png", ".ico": "image/x-icon", ".webmanifest": "application/manifest+json", ".woff2": "font/woff2", ".txt": "text/plain; charset=utf-8" };
 const SECURITY = {
   "x-content-type-options": "nosniff",
   "referrer-policy": "no-referrer",
   "x-frame-options": "DENY",
-  "content-security-policy": "default-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'",
+  "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+  "permissions-policy": "camera=(), microphone=(), geolocation=()",
+  "cross-origin-opener-policy": "same-origin",
 };
 
 function serveStatic(req, res, pathname) {
   let rel = pathname === "/" ? "/index.html" : pathname;
   const file = path.normalize(path.join(PUBLIC_DIR, rel));
   if (!file.startsWith(PUBLIC_DIR + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) {
-    res.writeHead(404, { "content-type": "text/plain" }); return res.end("Not found");
+    res.writeHead(404, { "content-type": "text/plain", ...SECURITY }); return res.end("Not found");
   }
   const type = TYPES[path.extname(file)] || "application/octet-stream";
-  res.writeHead(200, { "content-type": type, "cache-control": type.startsWith("text/html") ? "no-cache" : "public, max-age=3600", ...SECURITY });
+  const cache = type.startsWith("text/html") ? "no-cache" : type === "font/woff2" ? "public, max-age=31536000, immutable" : "public, max-age=3600";
+  res.writeHead(200, { "content-type": type, "cache-control": cache, ...SECURITY });
   if (req.method === "HEAD") return res.end();
   fs.createReadStream(file).pipe(res);
 }
@@ -357,6 +398,7 @@ const server = http.createServer(async (req, res) => {
   try {
     if (parts[0] === "api") return await api(req, res, parts.slice(1));
     if (req.method !== "GET" && req.method !== "HEAD") throw new HttpError(405, "Not allowed");
+    if (over("read", clientIp(req))) throw slowDown();
     serveStatic(req, res, url.pathname);
   } catch (err) {
     const status = err.status || 500;

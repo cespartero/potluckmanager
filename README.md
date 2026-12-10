@@ -17,7 +17,8 @@ A small self-hosted web app for organising potlucks. The host sets a date, picks
 4. Optional environment variables (in the stack's **Environment variables** section):
    - `PUBLIC_URL`: the address friends use to reach the site, such as `https://potluck.example.com` or `http://203.0.113.5:8080`. Guest links, host links and **Copy summary** are built from it. Without it, links use whatever address you opened the site on, which is often a local IP that won't work for guests.
    - `POTLUCK_PORT`: the host port to publish on (default `8080`).
-   - `CREATE_CODE`: if set, people must enter this code to start a new potluck. Guests never need it. Recommended if the site is reachable from the internet.
+   - `CREATE_CODE`: if set, people must enter this code to start a new potluck. Guests never need it. **Set this, with a long code, if the site is reachable from the internet.**
+   - `TRUST_PROXY`: leave at the default (`1`) behind Cloudflare or a reverse proxy, so rate limits apply per visitor. Set it to `0` only if the container is reachable directly from the internet with no proxy in front.
 5. **Deploy the stack**. The app is at `http://<your-server>:8080`.
 
 To update after new commits, open the stack and click **Pull and redeploy** (tick *Re-pull image and redeploy* / rebuild).
@@ -47,6 +48,13 @@ volumes:
 
 Point your proxy (Nginx Proxy Manager, Traefik, Caddy…) at the container's port 3000 and set `PUBLIC_URL` to the public address, so share links point there even when you manage the potluck from your home network. HTTPS is recommended so the Copy buttons work on phones.
 
+## Security
+
+- Every visitor address is rate limited: 300 reads and 60 changes a minute, 10 new potlucks an hour, and 5 wrong create codes per 15 minutes.
+- Pages and the API send a strict content security policy and other security headers. Fonts are served by the app itself, so visitors' browsers don't contact any third party.
+- Anyone with a guest link can add dishes under any name, so share it only with the people you're inviting. Anyone with the host link can manage the potluck.
+- If you use Cloudflare Tunnel on the same Docker network, you can remove the `ports:` line from the stack so the app is only reachable through Cloudflare.
+
 ## Data and backups
 
 Everything lives in `/data/potluck.db` inside the named volume `potluck-data`. To back it up, copy that file while the app is stopped, or use `sqlite3 potluck.db ".backup backup.db"` while it runs.
@@ -60,7 +68,7 @@ npm start          # http://localhost:3000, data in ./data
 npm test           # API tests
 ```
 
-Environment variables: `PORT` (default 3000), `DATA_DIR` (default `./data`), `PUBLIC_URL` (optional, address used in share links), `CREATE_CODE` (optional).
+Environment variables: `PORT` (default 3000), `DATA_DIR` (default `./data`), `PUBLIC_URL` (optional, address used in share links), `CREATE_CODE` (optional), `TRUST_PROXY` (default `1`).
 
 ## How the links work
 

@@ -1,0 +1,3 @@
+Outfit (c) The Outfit Project Authors (https://github.com/Outfitio/Outfit-Fonts)
+Nunito Sans (c) The Nunito Sans Project Authors (https://github.com/googlefonts/NunitoSans)
+Both are licensed under the SIL Open Font License, Version 1.1: https://openfontlicense.org
