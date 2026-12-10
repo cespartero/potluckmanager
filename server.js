@@ -10,6 +10,13 @@ const { DatabaseSync } = require("node:sqlite");
 const PORT = +process.env.PORT || 3000;
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, "data");
 const CREATE_CODE = process.env.CREATE_CODE || ""; // optional: required to create a potluck
+// optional: the address people use to reach the site, e.g. https://potluck.example.com
+// Share links are built from it; without it they use whatever address the host opened the site on.
+let PUBLIC_URL = (process.env.PUBLIC_URL || "").trim().replace(/\/+$/, "");
+if (PUBLIC_URL && !/^https?:\/\//i.test(PUBLIC_URL)) {
+  console.warn(`PUBLIC_URL has no http:// or https://, assuming https://${PUBLIC_URL}`);
+  PUBLIC_URL = "https://" + PUBLIC_URL;
+}
 const PUBLIC_DIR = path.join(__dirname, "public");
 
 const TAGS = ["Vegetarian", "Vegan", "Gluten-free", "Dairy-free", "Contains nuts"];
@@ -181,7 +188,7 @@ async function api(req, res, parts) {
 
   if (parts[0] === "health" && m === "GET") return send(res, 200, { ok: true });
 
-  if (parts[0] === "config" && m === "GET") return send(res, 200, { createCode: !!CREATE_CODE });
+  if (parts[0] === "config" && m === "GET") return send(res, 200, { createCode: !!CREATE_CODE, publicUrl: PUBLIC_URL });
 
   if (parts[0] !== "events") throw new HttpError(404, "Not found");
 
@@ -358,7 +365,7 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-server.listen(PORT, () => console.log(`Potluck organizer on http://localhost:${PORT} (data in ${DATA_DIR})`));
+server.listen(PORT, () => console.log(`Potluck organizer on http://localhost:${PORT} (data in ${DATA_DIR})${PUBLIC_URL ? `, share links use ${PUBLIC_URL}` : ""}`));
 const stop = () => { server.close(); try { db.close(); } catch {} process.exit(0); };
 process.on("SIGTERM", stop);
 process.on("SIGINT", stop);

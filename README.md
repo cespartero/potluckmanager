@@ -15,6 +15,7 @@ A small self-hosted web app for organising potlucks. The host sets a date, picks
 2. Name it `potluck` and choose **Repository**.
 3. Repository URL: `https://github.com/cespartero/potluckmanager`, reference `refs/heads/main`, compose path `docker-compose.yml`.
 4. Optional environment variables (in the stack's **Environment variables** section):
+   - `PUBLIC_URL`: the address friends use to reach the site, such as `https://potluck.example.com` or `http://203.0.113.5:8080`. Guest links, host links and **Copy summary** are built from it. Without it, links use whatever address you opened the site on, which is often a local IP that won't work for guests.
    - `POTLUCK_PORT`: the host port to publish on (default `8080`).
    - `CREATE_CODE`: if set, people must enter this code to start a new potluck. Guests never need it. Recommended if the site is reachable from the internet.
 5. **Deploy the stack**. The app is at `http://<your-server>:8080`.
@@ -33,6 +34,7 @@ services:
     ports:
       - "8080:3000"
     environment:
+      PUBLIC_URL: "https://potluck.example.com"   # address used in share links
       CREATE_CODE: ""   # optional
     volumes:
       - potluck-data:/data
@@ -43,7 +45,7 @@ volumes:
 
 ### Behind a reverse proxy
 
-Point your proxy (Nginx Proxy Manager, Traefik, Caddy…) at the container's port 3000. Share links are built from the address the host is using, so open the site through its public address before copying links. HTTPS is recommended so phones' clipboards work.
+Point your proxy (Nginx Proxy Manager, Traefik, Caddy…) at the container's port 3000 and set `PUBLIC_URL` to the public address, so share links point there even when you manage the potluck from your home network. HTTPS is recommended so the Copy buttons work on phones.
 
 ## Data and backups
 
@@ -58,7 +60,7 @@ npm start          # http://localhost:3000, data in ./data
 npm test           # API tests
 ```
 
-Environment variables: `PORT` (default 3000), `DATA_DIR` (default `./data`), `CREATE_CODE` (optional).
+Environment variables: `PORT` (default 3000), `DATA_DIR` (default `./data`), `PUBLIC_URL` (optional, address used in share links), `CREATE_CODE` (optional).
 
 ## How the links work
 

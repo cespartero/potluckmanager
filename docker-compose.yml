@@ -9,6 +9,9 @@ services:
     ports:
       - "${POTLUCK_PORT:-8080}:3000"
     environment:
+      # The address people use to reach the site, e.g. https://potluck.example.com
+      # Share links (guest, host, copy summary) are built from this.
+      PUBLIC_URL: "${PUBLIC_URL:-}"
       # Optional: set a code that people must enter to start a new potluck.
       # Leave empty to let anyone who can reach the site create one.
       CREATE_CODE: "${CREATE_CODE:-}"

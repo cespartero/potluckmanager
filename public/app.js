@@ -12,7 +12,7 @@ const ls={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch(e){re
 
 let E=null;            // the potluck on screen, as the server returned it
 let route={};          // parsed hash
-let taking=null,editing=null,seen=new Set(),first=true,config={createCode:false},pollT=null,loadSeq=0;
+let taking=null,editing=null,seen=new Set(),first=true,config={createCode:false,publicUrl:""},pollT=null,loadSeq=0;
 
 /* ---------- identity: no login, just a name remembered on this device ---------- */
 const me=id=>ls.get("potluck-me",{})[id]||null;
@@ -40,7 +40,7 @@ const reqs=()=>E.requests.slice().sort((a,b)=>(!!done(a))-(!!done(b))||b.votes-a
 function cover(e){const its=e.items;let want=0,got=0;const per=e.cats.map((c,i)=>{const n=its.filter(x=>x.cat===c.id).sort((a,b)=>a.ts-b.ts);const t=+c.want||0;want+=t;got+=Math.min(n.length,t);return{c,n,t,col:COLS[i%COLS.length]}});return{per,want,got,pct:want?Math.round(got/want*100):0,count:its.length}}
 function niceDate(d,t){if(!d)return"Date to be set";const[y,m,dd]=d.split("-").map(Number);const dt=new Date(y,m-1,dd);let s=dt.toLocaleDateString(undefined,{weekday:"long",day:"numeric",month:"long"});if(t){const[h,mi]=t.split(":").map(Number);s+=", "+new Date(2000,0,1,h,mi).toLocaleTimeString(undefined,{hour:"numeric",minute:"2-digit"})}return s}
 function until(d){if(!d)return"";const[y,m,dd]=d.split("-").map(Number);const t=new Date();t.setHours(0,0,0,0);const n=Math.round((new Date(y,m-1,dd)-t)/864e5);return n<0?"Already happened":n===0?"Today":n===1?"Tomorrow":"In "+n+" days"}
-function link(h){return location.origin+location.pathname+"#"+h}
+function link(h){return(config.publicUrl?config.publicUrl+"/":location.origin+location.pathname)+"#"+h}
 function toast(m){const t=$("#toast");t.textContent=m;t.classList.add("on");clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove("on"),2600)}
 async function copy(text,msg){try{await navigator.clipboard.writeText(text);toast(msg||"Copied")}catch(e){toast("Select the text and copy it")}}
 const hostKey=()=>route.key||null; // only host routes (#e-, #edit-) carry the key, so "Preview as a guest" really is the guest view
@@ -183,6 +183,6 @@ document.addEventListener("change",ev=>{if(ev.target.id==="d-cat"){const on=ev.t
 document.addEventListener("input",ev=>{if(ev.target.id!=="d-dish"||!E)return;const v=ev.target.value.trim().toLowerCase();const hit=v.length>2&&items().find(i=>i.id!==editing&&(i.dish.toLowerCase().includes(v)||v.includes(i.dish.toLowerCase())));$("#dupe").innerHTML=hit?`<div class="warn">${esc(hit.who)} is already bringing <b>${esc(hit.dish)}</b>. Maybe pick something else?</div>`:""});
 addEventListener("hashchange",()=>{go();scrollTo(0,0)});
 
-fetch("/api/config").then(r=>r.json()).then(c=>{config=c;if(route.view==="new")$("#app").innerHTML=form(null)}).catch(()=>{});
-go();
+// Load site settings (share-link address, create code) before the first view
+fetch("/api/config").then(r=>r.json()).then(c=>{config={...config,...c}}).catch(()=>{}).finally(go);
 }
