@@ -1,0 +1,19 @@
+# Portainer stack for the potluck organizer.
+# Deploy from Portainer: Stacks > Add stack > Repository, pointing at this repo.
+services:
+  potluck:
+    build: .
+    image: potluckmanager:latest
+    container_name: potluck
+    restart: unless-stopped
+    ports:
+      - "${POTLUCK_PORT:-8080}:3000"
+    environment:
+      # Optional: set a code that people must enter to start a new potluck.
+      # Leave empty to let anyone who can reach the site create one.
+      CREATE_CODE: "${CREATE_CODE:-}"
+    volumes:
+      - potluck-data:/data
+
+volumes:
+  potluck-data:
