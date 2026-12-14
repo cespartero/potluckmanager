@@ -1,6 +1,6 @@
 # Potluck organizer
 
-A small self-hosted web app for organising potlucks. The host sets a date, picks the courses (entrées, mains, desserts, drinks…) and optionally how many dishes would cover each one, then shares one link. Friends open it, type a first name, and add what they're bringing. A gingham "table" shows empty plates per course, so gaps like desserts or drinks stand out.
+A small self-hosted web app for organising potlucks. The host sets a date, picks the courses (entrées, mains, desserts, drinks…) and optionally how many dishes would cover each one, then shares one link. Friends open it, type a first name, and add what they're bringing. A gingham "table" lists each course's dishes and who's bringing them, with "more needed" slots so gaps like desserts or drinks stand out.
 
 - **No accounts.** The host gets a secret host link. Guests get a guest link and just enter a first name; their device remembers them so they can edit or remove only their own dishes. The host can edit or remove any dish.
 - **Courses with optional targets.** Each course can have a target count, or none (it then just lists who's bringing what). Targets and courses can be changed after the potluck is created.
