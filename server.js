@@ -391,6 +391,14 @@ const SECURITY = {
   "cross-origin-opener-policy": "same-origin",
 };
 
+// index.html links app.js and style.css with a content hash (?v=...), so a redeploy
+// gives them new URLs and Cloudflare or browser caches can't keep serving the old files.
+const ASSET_VER = Object.fromEntries(["app.js", "style.css"].map(f =>
+  [f, crypto.createHash("sha256").update(fs.readFileSync(path.join(PUBLIC_DIR, f))).digest("hex").slice(0, 10)]));
+const INDEX_HTML = fs.readFileSync(path.join(PUBLIC_DIR, "index.html"), "utf8")
+  .replace('href="/style.css"', `href="/style.css?v=${ASSET_VER["style.css"]}"`)
+  .replace('src="/app.js"', `src="/app.js?v=${ASSET_VER["app.js"]}"`);
+
 function serveStatic(req, res, pathname) {
   let rel = pathname === "/" ? "/index.html" : pathname;
   const file = path.normalize(path.join(PUBLIC_DIR, rel));
@@ -398,6 +406,10 @@ function serveStatic(req, res, pathname) {
     res.writeHead(404, { "content-type": "text/plain", ...SECURITY }); return res.end("Not found");
   }
   const type = TYPES[path.extname(file)] || "application/octet-stream";
+  if (rel === "/index.html") {
+    res.writeHead(200, { "content-type": type, "cache-control": "no-cache", ...SECURITY });
+    return res.end(req.method === "HEAD" ? undefined : INDEX_HTML);
+  }
   const cache = type.startsWith("text/html") ? "no-cache" : type === "font/woff2" ? "public, max-age=31536000, immutable" : "public, max-age=3600";
   res.writeHead(200, { "content-type": type, "cache-control": cache, ...SECURITY });
   if (req.method === "HEAD") return res.end();
