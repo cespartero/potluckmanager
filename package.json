@@ -1,7 +1,7 @@
 {
   "name": "potluckmanager",
   "version": "1.0.0",
-  "description": "Self-hosted potluck organizer: pick the courses, share one link, friends add what they're bringing.",
+  "description": "Self-hosted potluck organiser: pick the courses, share one link, friends add what they're bringing.",
   "private": true,
   "main": "server.js",
   "engines": { "node": ">=22.13" },
