@@ -80,7 +80,8 @@ textarea{min-height:70px}
 .bar{height:10px;border-radius:9px;background:var(--line);overflow:hidden;width:140px}
 .bar i{display:block;height:100%;background:var(--red)}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:10px;font-weight:700;opacity:0;transition:opacity .2s;pointer-events:none}
-.toast.on{opacity:1}
+.toast.on{opacity:1;pointer-events:auto}
+.toastbtn{background:none;border:0;color:inherit;font:inherit;font-weight:800;text-decoration:underline;cursor:pointer;padding:0}
 .status{font-size:13px;opacity:.85}
 @media(prefers-reduced-motion:no-preference){.plate.new{animation:drop .45s ease-out}@keyframes drop{from{transform:translateX(-10px);opacity:0}}}
 @media(max-width:600px){.pct{text-align:left}.catrow{grid-template-columns:auto minmax(0,1fr) 76px}.catrow .x{grid-column:2/4;justify-self:start}}

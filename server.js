@@ -1,4 +1,4 @@
-// Potluck organizer: a tiny web server with a SQLite file for storage.
+// Potluck organiser: a tiny web server with a SQLite file for storage.
 // No npm dependencies: uses Node's built-in http, crypto and sqlite modules.
 "use strict";
 const http = require("node:http");
@@ -16,6 +16,12 @@ let PUBLIC_URL = (process.env.PUBLIC_URL || "").trim().replace(/\/+$/, "");
 if (PUBLIC_URL && !/^https?:\/\//i.test(PUBLIC_URL)) {
   console.warn(`PUBLIC_URL has no http:// or https://, assuming https://${PUBLIC_URL}`);
   PUBLIC_URL = "https://" + PUBLIC_URL;
+}
+// Share links carry the private host key, so never hand out http:// links for a
+// public host even if PUBLIC_URL was configured that way. Localhost stays as-is.
+if (/^http:\/\/(?!localhost(?::|\/|$)|127\.0\.0\.1(?::|\/|$))/i.test(PUBLIC_URL)) {
+  console.warn(`PUBLIC_URL is http://, upgrading share links to https://`);
+  PUBLIC_URL = "https://" + PUBLIC_URL.slice("http://".length);
 }
 const PUBLIC_DIR = path.join(__dirname, "public");
 // Read the visitor's address from CF-Connecting-IP / X-Forwarded-For (set by Cloudflare or a reverse proxy).
@@ -118,6 +124,9 @@ const str = (v, max, name, required) => {
   return s;
 };
 const isDate = s => !s || /^\d{4}-\d{2}-\d{2}$/.test(s);
+// Dates are plain YYYY-MM-DD in the host's local time; compare as strings.
+const todayStr = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+const isPast = date => !!date && date < todayStr();
 const isTime = s => !s || /^\d{2}:\d{2}$/.test(s);
 
 function cleanCats(input, existing) {
@@ -236,6 +245,7 @@ async function api(req, res, parts) {
     const id = rid(8), key = rid(20), now = Date.now();
     const title = str(body.title, 80, "Name", true), date = str(body.date, 10), time = str(body.time, 5);
     if (!isDate(date) || !isTime(time)) throw bad("Check the date and time");
+    if (isPast(date)) throw bad("That date has already passed. Pick a future date.");
     q.insEvent.run(id, hash(key), title, date, time, str(body.place, 120), str(body.notes, 500),
       body.guestCats === false ? 0 : 1, JSON.stringify(cleanCats(body.cats)), now, now);
     return send(res, 201, { id, key });
@@ -252,6 +262,7 @@ async function api(req, res, parts) {
     if (m === "PUT") {
       const title = str(body.title, 80, "Name", true), date = str(body.date, 10), time = str(body.time, 5);
       if (!isDate(date) || !isTime(time)) throw bad("Check the date and time");
+      if (isPast(date) && date !== e.date) throw bad("That date has already passed. Pick a future date.");
       const cats = cleanCats(body.cats, e.cats);
       const keep = new Set(cats.map(c => c.id));
       const orphan = e.cats.find(c => !keep.has(c.id) && q.items.all(id).some(i => i.cat === c.id));
@@ -285,6 +296,7 @@ async function api(req, res, parts) {
     };
 
     if (parts.length === 3 && m === "POST") {
+      if (!host && isPast(e.date)) throw bad("This potluck has already happened, so sign-ups are closed.");
       if (!host && !owner) throw bad("Tell us your name first");
       if (q.countItems.get(id).n >= MAX_ITEMS) throw bad("This potluck is full");
       const it = cleanItem(body);
@@ -419,7 +431,7 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-server.listen(PORT, () => console.log(`Potluck organizer on http://localhost:${PORT} (data in ${DATA_DIR})${PUBLIC_URL ? `, share links use ${PUBLIC_URL}` : ""}`));
+server.listen(PORT, () => console.log(`Potluck organiser on http://localhost:${PORT} (data in ${DATA_DIR})${PUBLIC_URL ? `, share links use ${PUBLIC_URL}` : ""}`));
 const stop = () => { server.close(); try { db.close(); } catch {} process.exit(0); };
 process.on("SIGTERM", stop);
 process.on("SIGINT", stop);
