@@ -11,7 +11,7 @@ let proc, dir;
 before(async () => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), "potluck-sec-"));
   proc = spawn(process.execPath, ["--disable-warning=ExperimentalWarning", path.join(__dirname, "..", "server.js")],
-    { env: { ...process.env, PORT, DATA_DIR: dir, CREATE_CODE: "letmein-long-code" }, stdio: "inherit" });
+    { env: { ...process.env, PORT, DATA_DIR: dir, CREATE_CODE: "letmein-long-code", PUBLIC_URL: "http://potluck.example.com" }, stdio: "inherit" });
   for (let i = 0; i < 50; i++) {
     try { if ((await fetch(BASE + "/api/health")).ok) return; } catch {}
     await new Promise(r => setTimeout(r, 100));
@@ -23,7 +23,7 @@ after(() => { proc.kill(); fs.rmSync(dir, { recursive: true, force: true }); });
 const create = (code, ip) => fetch(BASE + "/api/events", {
   method: "POST",
   headers: { "content-type": "application/json", "cf-connecting-ip": ip },
-  body: JSON.stringify({ title: "T", date: "2026-12-20", cats: [{ name: "Mains", want: 1 }], createCode: code }),
+  body: JSON.stringify({ title: "T", date: new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10), cats: [{ name: "Mains", want: 1 }], createCode: code }),
 });
 
 test("create code guesses are limited per visitor", async () => {
@@ -53,4 +53,9 @@ test("security headers on pages and API, fonts served locally", async () => {
   const f = await fetch(BASE + "/fonts/outfit-latin.woff2");
   assert.equal(f.status, 200);
   assert.equal(f.headers.get("content-type"), "font/woff2");
+});
+
+test("share links are never downgraded to http", async () => {
+  const cfg = await (await fetch(BASE + "/api/config")).json();
+  assert.equal(cfg.publicUrl, "https://potluck.example.com");
 });

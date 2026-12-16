@@ -1,4 +1,4 @@
-# Potluck organizer
+# Potluck organiser
 
 A small self-hosted web app for organising potlucks. The host sets a date, picks the courses (entrées, mains, desserts, drinks…) and optionally how many dishes would cover each one, then shares one link. Friends open it, type a first name, and add what they're bringing. A gingham "table" shows empty plates per course, so gaps like desserts or drinks stand out.
 

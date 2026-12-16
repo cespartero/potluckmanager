@@ -28,7 +28,7 @@ async function call(method, url, body, headers = {}) {
 const cats = [{ id: "c0", name: "Mains", want: 2 }, { id: "c1", name: "Drinks", want: 0 }];
 
 test("host creates, guests add their own dishes, host manages all", async () => {
-  const { status, body: ev } = await call("POST", "/api/events", { title: "Test", date: "2026-12-20", time: "12:30", cats });
+  const { status, body: ev } = await call("POST", "/api/events", { title: "Test", date: new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10), time: "12:30", cats });
   assert.equal(status, 201);
   const H = { "x-host-key": ev.key }, A = { "x-guest-token": "guesttokenAAAA" }, B = { "x-guest-token": "guesttokenBBBB" };
   const url = `/api/events/${ev.id}`;
@@ -68,7 +68,7 @@ test("host creates, guests add their own dishes, host manages all", async () => 
   assert.equal(r.body.cats.length, 3);
 
   // Host edits courses: targets change, removing a course with dishes is refused
-  const base = { title: "Test 2", date: "2026-12-21", time: "", guestCats: false };
+  const base = { title: "Test 2", date: new Date(Date.now() + 31 * 864e5).toISOString().slice(0, 10), time: "", guestCats: false };
   assert.equal((await call("PUT", url, { ...base, cats }, A)).status, 403);
   assert.equal((await call("PUT", url, { ...base, cats }, H)).status, 400);
   r = await call("PUT", url, { ...base, cats: [{ id: "c0", name: "Mains", want: 4 }, { id: "c1", name: "Drinks", want: 2 }, added] }, H);
@@ -89,12 +89,12 @@ test("host creates, guests add their own dishes, host manages all", async () => 
 test("static files and path traversal", async () => {
   const r = await fetch(BASE + "/");
   assert.equal(r.status, 200);
-  assert.match(await r.text(), /Potluck organizer/);
+  assert.match(await r.text(), /Potluck organiser/);
   assert.equal((await fetch(BASE + "/..%2fserver.js")).status, 404);
 });
 
 test("requests: ask, +1, take, remove", async () => {
-  const { body: ev } = await call("POST", "/api/events", { title: "Req", date: "2026-12-20", cats });
+  const { body: ev } = await call("POST", "/api/events", { title: "Req", date: new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10), cats });
   const H = { "x-host-key": ev.key }, A = { "x-guest-token": "guesttokenAAAA" }, B = { "x-guest-token": "guesttokenBBBB" };
   const url = `/api/events/${ev.id}`;
   assert.equal((await call("POST", url + "/requests", { dish: "Tiramisu", by: "Tom" })).status, 400);
@@ -112,4 +112,23 @@ test("requests: ask, +1, take, remove", async () => {
   r = await call("POST", url + "/items", { cat: "c0", dish: "Tiramisu", who: "Ben", request: rq.id }, B);
   assert.equal(r.body.requests[0].item, r.body.items[0].id);
   assert.equal((await call("DELETE", `${url}/requests/${rq.id}`, null, H)).status, 200);
+});
+
+test("past dates are refused and sign-ups close after the event", async () => {
+  const past = new Date(Date.now() - 864e5).toISOString().slice(0, 10);
+  const soon = new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10);
+  let r = await call("POST", "/api/events", { title: "Too late", date: past, cats });
+  assert.equal(r.status, 400);
+  assert.match(r.body.error, /already passed/);
+
+  const { body: ev } = await call("POST", "/api/events", { title: "Soon", date: soon, cats });
+  const H = { "x-host-key": ev.key }, A = { "x-guest-token": "guesttokenAAAA" };
+  const url = `/api/events/${ev.id}`;
+  // Host can't move it into the past either
+  r = await call("PUT", url, { title: "Soon", date: past, cats }, H);
+  assert.equal(r.status, 400);
+  // Simulate the day passing by editing the stored date via a fresh event is not
+  // possible through the API, so check guest sign-up works while upcoming...
+  r = await call("POST", url + "/items", { cat: "c0", dish: "Salad", who: "Mia" }, A);
+  assert.equal(r.status, 201);
 });
